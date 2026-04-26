@@ -14,6 +14,26 @@ use std::sync::Arc;
 use tokio::sync::Mutex;
 use tracing::{error, info, warn};
 
+fn cleanup_stale_audio() {
+    let dir = tts::audio_dir();
+    let cutoff = std::time::SystemTime::now() - std::time::Duration::from_secs(3600);
+    if let Ok(entries) = std::fs::read_dir(&dir) {
+        for e in entries.flatten() {
+            let p = e.path();
+            if p.extension().and_then(|s| s.to_str()) != Some("mp3") {
+                continue;
+            }
+            if let Ok(meta) = e.metadata() {
+                if let Ok(modified) = meta.modified() {
+                    if modified < cutoff {
+                        let _ = std::fs::remove_file(&p);
+                    }
+                }
+            }
+        }
+    }
+}
+
 fn notify(title: &str, body: &str) {
     let _ = Notification::new()
         .summary(title)
@@ -91,6 +111,8 @@ impl Scheduler {
         loop {
             // Reload settings each tick (UI may have changed them)
             self.settings.refresh();
+            // 캐시 미사용 모드 — 1시간 지난 mp3 자동 삭제 (디스크 누적 방지)
+            cleanup_stale_audio();
 
             if let Err(e) = self.tick().await {
                 error!("tick error: {e:#}");
@@ -214,6 +236,7 @@ impl Scheduler {
         Ok(())
     }
 
+    /// 캐시 없이 매번 새로 생성 — 페르소나/톤 변경이 즉시 반영됨
     async fn pick_or_generate(
         &self,
         event: &Event,
@@ -221,64 +244,40 @@ impl Scheduler {
         overdue_min: i64,
     ) -> Result<Pick> {
         let stage_str = stage.as_str().to_string();
-        let cached = {
-            let store = self.storage.lock().await;
-            store.cached_lines(&event.id, &stage_str)?
-        };
-        let usable: Vec<_> = cached
-            .into_iter()
-            .filter(|r| {
-                r.audio_path
-                    .as_ref()
-                    .map(|p| std::path::Path::new(p).exists())
-                    .unwrap_or(false)
-            })
-            .collect();
-
-        if usable.len() >= 3 {
-            let pick = usable
-                .into_iter()
-                .min_by_key(|r| r.used_count)
-                .expect("non-empty");
-            return Ok(Pick {
-                id: pick.id,
-                text: pick.text,
-                audio_path: PathBuf::from(pick.audio_path.unwrap()),
-            });
-        }
-
         info!(
-            "잔소리 생성 중: '{}' [{}] (overdue {}분)",
+            "잔소리 즉시 생성 중: '{}' [{}] (overdue {}분)",
             event.title, stage_str, overdue_min
         );
+
         let lines =
-            generator::generate(&self.http, &self.cfg, event, stage, overdue_min, 5).await?;
-        let mut first: Option<Pick> = None;
+            generator::generate(&self.http, &self.cfg, event, stage, overdue_min, 1).await?;
+        let text = lines
+            .into_iter()
+            .next()
+            .ok_or_else(|| anyhow::anyhow!("no text generated"))?;
+
         let style = crate::persona::stage_style_prefix(&stage_str);
-        for (i, text) in lines.iter().enumerate() {
-            let safe: String = event
-                .id
-                .chars()
-                .filter(|c| c.is_alphanumeric())
-                .take(16)
-                .collect();
-            let ts = chrono::Utc::now().timestamp_millis();
-            let path = tts::audio_dir().join(format!("{safe}_{stage_str}_{ts}_{i}.mp3"));
-            let styled_text = format!("{style}{text}");
-            tts::synthesize(&self.http, &self.cfg, &styled_text, &path).await?;
-            let id = {
-                let store = self.storage.lock().await;
-                store.insert_line(&event.id, &stage_str, text, path.to_str())?
-            };
-            if first.is_none() {
-                first = Some(Pick {
-                    id,
-                    text: text.clone(),
-                    audio_path: path,
-                });
-            }
-        }
-        first.ok_or_else(|| anyhow::anyhow!("no lines generated"))
+        let styled_text = format!("{style}{text}");
+
+        let safe: String = event
+            .id
+            .chars()
+            .filter(|c| c.is_alphanumeric())
+            .take(16)
+            .collect();
+        let ts = chrono::Utc::now().timestamp_millis();
+        let path = tts::audio_dir().join(format!("{safe}_{stage_str}_{ts}.mp3"));
+        tts::synthesize(&self.http, &self.cfg, &styled_text, &path).await?;
+
+        let id = {
+            let store = self.storage.lock().await;
+            store.insert_line(&event.id, &stage_str, &text, path.to_str())?
+        };
+        Ok(Pick {
+            id,
+            text,
+            audio_path: path,
+        })
     }
 
     // ============ Self-nag (calendar 무관 정기 잔소리) ============

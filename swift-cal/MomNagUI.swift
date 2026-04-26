@@ -183,9 +183,9 @@ class Setup {
             if key.isEmpty { return false }
             let content = """
                 GOOGLE_API_KEY=\(key)
-                GEMINI_MODEL=gemini-2.5-flash
-                TTS_MODEL=gemini-2.5-flash-preview-tts
-                TTS_VOICE=Kore
+                GEMINI_MODEL=gemini-3-flash-preview
+                TTS_MODEL=gemini-3.1-flash-tts-preview
+                TTS_VOICE=Pulcherrima
                 RUST_LOG=mom_nag=info
                 """
             try? content.write(toFile: Paths.envFile, atomically: true, encoding: .utf8)

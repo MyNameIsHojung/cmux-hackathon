@@ -319,22 +319,24 @@ async fn list_completed() -> Result<()> {
 
 async fn hall_of_fame() -> Result<()> {
     let store = storage::Storage::open()?;
+    // 캐시 미사용 모드 — 최근 생성된 잔소리 10개 (시각순)
     let mut stmt = store.conn.prepare(
-        "SELECT text, stage, used_count FROM nag_lines WHERE used_count > 0 ORDER BY used_count DESC LIMIT 10",
+        "SELECT text, stage, datetime(created_at,'unixepoch','localtime') \
+         FROM nag_lines ORDER BY created_at DESC LIMIT 10",
     )?;
     let rows = stmt.query_map([], |r| {
         let t: String = r.get(0)?;
         let s: String = r.get(1)?;
-        let n: i64 = r.get(2)?;
-        Ok((t, s, n))
+        let ts: String = r.get(2)?;
+        Ok((t, s, ts))
     })?;
-    println!("🏆 잔소리 명예의 전당 TOP 10");
+    println!("🏆 최근 잔소리 명예의 전당 TOP 10");
     println!();
     let mut i = 0;
     for row in rows {
-        let (text, stage, n) = row?;
+        let (text, stage, ts) = row?;
         i += 1;
-        println!("{i:>2}. [{stage}] {n}회");
+        println!("{i:>2}. [{stage}] {ts}");
         println!("    {text}");
         println!();
     }
