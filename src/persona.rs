@@ -22,10 +22,20 @@ pub fn persona_address_pool(id: &str) -> &'static str {
 
 pub fn persona_voice(id: &str) -> &'static str {
     match id {
-        "dad" => "Charon",
-        "grandma" => "Sulafat",
-        "sister" => "Laomedeia",
-        _ => "Kore",
+        "dad" => "Algenib",      // Gravelly — 굵고 거친 아빠 느낌
+        "grandma" => "Gacrux",    // Mature — 노년 느낌
+        "sister" => "Leda",       // Youthful — 젊은 누나/언니 느낌
+        _ => "Pulcherrima",       // Forward — 들이밀듯 잔소리하는 엄마 느낌
+    }
+}
+
+pub fn stage_style_prefix(stage_str: &str) -> &'static str {
+    match stage_str {
+        "gentle" => "약간 한숨 섞인 어조로 부드럽게 재촉하며 말해:\n",
+        "nagging" => "한심하다는 듯이 짜증나는 잔소리 톤으로 말해:\n",
+        "angry" => "화가 잔뜩 나서 큰 목소리로 갈구듯이 말해:\n",
+        "explosive" => "완전히 분노 폭발한 상태로 소리지르듯 빠르고 격하게 외쳐:\n",
+        _ => "",
     }
 }
 

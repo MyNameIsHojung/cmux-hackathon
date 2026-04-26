@@ -40,6 +40,7 @@ async fn main() -> Result<()> {
         "hall" => hall_of_fame().await,
         "completed" => list_completed().await,
         "undone" => unmark_done(&rest).await,
+        "ack-self" => ack_self(&rest).await,
         other => {
             eprintln!("unknown command: {other}");
             eprintln!("usage: mom-nag [run|list|done|test|test-nag|test-cal]");
@@ -196,6 +197,7 @@ async fn test_nag(args: &[String]) -> Result<()> {
     use std::io::Write;
     let entry = serde_json::json!({
         "ts": chrono::Local::now().to_rfc3339(),
+        "event_id": "test",
         "stage": stage.as_str(),
         "title": title,
         "text": pick,
@@ -267,6 +269,25 @@ fn recent_titles_from_events_log() -> std::collections::HashMap<String, String> 
         }
     }
     out
+}
+
+async fn ack_self(args: &[String]) -> Result<()> {
+    let kind = args
+        .first()
+        .ok_or_else(|| anyhow::anyhow!("usage: ack-self <pomodoro|water|posture|sleep>"))?;
+    let s = settings::load();
+    let interval_min = match kind.as_str() {
+        "pomodoro" => s.self_nag.pomodoro.work_min,
+        "water" => s.self_nag.water.interval_min,
+        "posture" => s.self_nag.posture.interval_min,
+        "sleep" => 24 * 60,
+        _ => anyhow::bail!("unknown self-nag kind: {kind}"),
+    };
+    let next = chrono::Local::now() + chrono::Duration::minutes(interval_min);
+    let store = storage::Storage::open()?;
+    store.set_self_nag_next(kind, next.timestamp())?;
+    println!("✓ {kind} 다음 알림: {} 후 ({})", interval_min, next.format("%H:%M"));
+    Ok(())
 }
 
 async fn unmark_done(args: &[String]) -> Result<()> {

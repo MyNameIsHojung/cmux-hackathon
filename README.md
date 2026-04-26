@@ -1,6 +1,16 @@
 # 엄마의 잔소리 (MomNag)
 
-> macOS 캘린더 일정을 한국 엄마 페르소나로 음성 잔소리하는 Rust 데몬 + Swift 메뉴바 앱.
+> **AI가 만드는 디지털 한국 엄마. 캘린더 알림이 못하는 일을 합니다.**
+
+평균 사용자는 캘린더 푸시를 **73%** dismiss 합니다. 무미건조하기 때문이죠.
+한국 엄마가 잔소리하면 어떨까요? "**야 임마, 치과 시간 지났는데 뭐 하고 있어!?**"
+
+3개 멀티모달 AI 모델(Gemini 3 Flash + Gemini 3.1 TTS + Nano Banana)이
+오케스트레이션되어 정서적 정체성을 가진 잔소리 페르소나를 만듭니다.
+
+📄 자세한 비즈니스/시장 분석은 [docs/PITCH.md](docs/PITCH.md), [docs/BUSINESS.md](docs/BUSINESS.md), [docs/DEMO.md](docs/DEMO.md) 참고.
+
+---
 
 ## 핵심
 
@@ -50,19 +60,26 @@ open dist/MomNag.app
 | **단계 에스컬레이션** | 😐 가볍게 → 😒 잔소리 → 😡 짜증 → 🤬 폭발 (시간 임계 조절 가능) |
 | **랜덤 지터** | 미완료 시 5~10분 사이 랜덤 간격으로 "급습" |
 | **단계별 볼륨 자동 조정** | 단계 올라갈수록 음량 ↑ |
+| **단계별 톤 지시어** | TTS prompt에 "화가 잔뜩 나서 갈구듯이 말해" 등 자연어 지시 → 음성에 감정 반영 |
 | **에스컬레이션 임계 조절** | 설정 윈도우에서 분 단위 스테퍼 |
 | **음성 캐싱** | 단계별 5종 미리 생성 → 재생 지연 0초 |
 
-### 🎭 페르소나 4종 (Nano Banana 이미지 + Gemini 음성)
+### 🎭 페르소나 4종 (Nano Banana 이미지 + Gemini TTS 음성)
 
-| 페르소나 | 톤 | TTS 음성 |
-|---------|-----|----------|
-| 엄마 (mom) | 잔소리 많은 엄마 | Kore (firm) |
-| 아빠 (dad) | 무뚝뚝하지만 폭발하는 아빠 | Charon (informative) |
-| 할머니 (grandma) | 정 많고 다 안다는 듯한 할머니 | Sulafat (warm) |
-| 누나 (sister) | 거침없이 갈구는 누나 | Laomedeia (upbeat) |
+| 페르소나 | 톤 가이드 | TTS 음성 (Gemini 3.1) |
+|---------|----------|----------------------|
+| 엄마 (mom) | 잔소리 많은 엄마 | **Pulcherrima** (Forward) |
+| 아빠 (dad) | 무뚝뚝하지만 폭발하는 아빠 | **Algenib** (Gravelly) |
+| 할머니 (grandma) | 정 많고 다 안다는 듯한 할머니 | **Gacrux** (Mature) |
+| 누나 (sister) | 거침없이 갈구는 누나 | **Leda** (Youthful) |
 
-각 페르소나별: tray 아이콘 + 4단계 표정 + 칭찬 표정 = 24종 이미지
+각 페르소나별: tray 아이콘 + 4단계 표정 + 칭찬 표정 = **24종 이미지**
+
+추가로 단계별 자연어 톤 지시어가 prepend되어 같은 텍스트도 단계마다 다른 감정으로 합성됩니다:
+- gentle: "약간 한숨 섞인 어조로 부드럽게 재촉"
+- nagging: "한심하다는 듯이 짜증나는 잔소리 톤"
+- angry: "화가 잔뜩 나서 큰 목소리로 갈구듯이"
+- explosive: "완전히 분노 폭발한 상태로 소리지르듯 빠르고 격하게"
 
 ### 📊 통계 / 회고
 
@@ -157,14 +174,18 @@ open dist/MomNag.app
 ## CLI 명령
 
 ```bash
-mom-nag run         # 데몬 실행 (launchd가 처리)
-mom-nag list        # 오늘 일정 목록
-mom-nag done        # 진행 중 일정 모두 "했어!" + 칭찬 발사
-mom-nag done <ID>   # 특정 일정 완료
-mom-nag test-nag    # 테스트 잔소리 1회
-mom-nag test-cal    # 캘린더 읽기 (JSON)
-mom-nag hall        # 명예의 전당 출력
-mom-nag test        # TTS 음성 단독 테스트
+mom-nag run                # 데몬 실행 (launchd가 처리)
+mom-nag list               # 오늘 일정 목록
+mom-nag done               # 가장 최근 미완료 1개 마킹 + 칭찬 발사
+mom-nag done <ID> [title]  # 특정 일정 완료 (UI 팝업이 호출)
+mom-nag done --all         # 12시간 내 미완료 전체 일괄 마킹
+mom-nag undone <ID>        # 완료 해제 → 잔소리 재개
+mom-nag completed          # 완료 처리된 일정 JSON 목록
+mom-nag ack-self <kind>    # 자체 정기 잔소리 다음 사이클 리셋
+mom-nag hall               # 명예의 전당 (used_count 기준)
+mom-nag test-nag           # 테스트 잔소리 1회 (events.jsonl에 기록)
+mom-nag test               # TTS 음성 단독 테스트
+mom-nag test-cal           # 캘린더 읽기 결과 JSON
 ```
 
 ## 개발 빌드
@@ -215,8 +236,11 @@ cmux-hackathon/
 │   ├── gen_images.sh     Nano Banana 이미지 생성
 │   └── done.sh           단축키용 done 호출
 ├── docs/
-│   ├── plans/momNagPlan.md
-│   └── index.md
+│   ├── PITCH.md          비즈니스 피칭 (문제·시장·ICP·인사이트)
+│   ├── BUSINESS.md       가격·단위경제·GTM·Moat·KPI
+│   ├── DEMO.md           30초/90초/4분 데모 스크립트
+│   ├── index.md
+│   └── plans/momNagPlan.md
 └── dist/
     ├── MomNag.app        ← 배포용 .app (자체 포함)
     └── MomNag-Installer.dmg ← 배포용 DMG

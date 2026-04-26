@@ -265,6 +265,7 @@ class MomNagApp: NSObject, NSApplicationDelegate, NSTextFieldDelegate {
     var currentNagText: String = ""
     var currentEventTitle: String = ""
     var currentEventId: String = ""
+    var currentKind: String = "calendar"
 
     var statsWindow: NSWindow?
     var settingsWindow: NSWindow?
@@ -541,6 +542,7 @@ class MomNagApp: NSObject, NSApplicationDelegate, NSTextFieldDelegate {
 
         currentEventTitle = title
         currentEventId = eventId
+        currentKind = kind
         if kind == "praise" {
             setIcon(praiseIconName())
         } else {
@@ -795,10 +797,19 @@ class MomNagApp: NSObject, NSApplicationDelegate, NSTextFieldDelegate {
 
     @objc func dismissPopupAndDone() {
         dismissPopup()
-        if !currentEventId.isEmpty && !currentEventId.hasPrefix("self::") {
-            runMomNag(["done", currentEventId, currentEventTitle])
-        } else {
-            runMomNag(["done"])
+        // kind를 우선 기준으로 분기 — empty event_id로 인한 캘린더 잘못 마킹 방지
+        switch currentKind {
+        case "test", "praise":
+            // 테스트/칭찬 팝업 — 아무것도 안 함, 그냥 닫기
+            return
+        case _ where currentKind.hasPrefix("self::") || currentEventId.hasPrefix("self::"):
+            let kind = String(currentEventId.dropFirst("self::".count))
+            runMomNag(["ack-self", kind])
+        default:
+            if !currentEventId.isEmpty && currentEventId != "test" {
+                runMomNag(["done", currentEventId, currentEventTitle])
+            }
+            // event_id 비어있으면 아무것도 안 함 (캘린더 잘못 마킹 방지)
         }
     }
 

@@ -41,7 +41,36 @@ impl Storage {
         )?;
         // Migrate older schema: add title column if missing
         let _ = conn.execute("ALTER TABLE event_status ADD COLUMN title TEXT", []);
+        // self-nag 다음 발사 시점 (ack를 위한 영속 상태)
+        conn.execute_batch(
+            r#"
+            CREATE TABLE IF NOT EXISTS self_nag_state (
+                kind TEXT PRIMARY KEY,
+                next_fire_at INTEGER
+            );
+            "#,
+        )?;
         Ok(Self { conn })
+    }
+
+    pub fn get_self_nag_next(&self, kind: &str) -> Result<Option<i64>> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT next_fire_at FROM self_nag_state WHERE kind=?1")?;
+        let mut rows = stmt.query(params![kind])?;
+        if let Some(r) = rows.next()? {
+            Ok(Some(r.get(0)?))
+        } else {
+            Ok(None)
+        }
+    }
+
+    pub fn set_self_nag_next(&self, kind: &str, next_at: i64) -> Result<()> {
+        self.conn.execute(
+            "INSERT OR REPLACE INTO self_nag_state(kind, next_fire_at) VALUES(?1, ?2)",
+            params![kind, next_at],
+        )?;
+        Ok(())
     }
 
     pub fn cached_lines(&self, event_id: &str, stage: &str) -> Result<Vec<CachedRow>> {

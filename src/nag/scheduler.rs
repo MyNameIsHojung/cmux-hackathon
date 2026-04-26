@@ -254,6 +254,7 @@ impl Scheduler {
         let lines =
             generator::generate(&self.http, &self.cfg, event, stage, overdue_min, 5).await?;
         let mut first: Option<Pick> = None;
+        let style = crate::persona::stage_style_prefix(&stage_str);
         for (i, text) in lines.iter().enumerate() {
             let safe: String = event
                 .id
@@ -263,7 +264,8 @@ impl Scheduler {
                 .collect();
             let ts = chrono::Utc::now().timestamp_millis();
             let path = tts::audio_dir().join(format!("{safe}_{stage_str}_{ts}_{i}.mp3"));
-            tts::synthesize(&self.http, &self.cfg, text, &path).await?;
+            let styled_text = format!("{style}{text}");
+            tts::synthesize(&self.http, &self.cfg, &styled_text, &path).await?;
             let id = {
                 let store = self.storage.lock().await;
                 store.insert_line(&event.id, &stage_str, text, path.to_str())?
@@ -352,6 +354,13 @@ impl Scheduler {
         interval_min: i64,
         now: DateTime<Local>,
     ) -> bool {
+        // 1) DB에 ack로 설정된 next_fire가 있으면 그것을 우선
+        let store = self.storage.lock().await;
+        if let Ok(Some(next_ts)) = store.get_self_nag_next(kind) {
+            return now.timestamp() >= next_ts;
+        }
+        drop(store);
+        // 2) DB 값 없으면 in-memory map 사용
         let map = self.self_nag_next.lock().await;
         match map.get(kind) {
             Some(t) => now >= *t,
@@ -386,7 +395,7 @@ impl Scheduler {
         })
         .await?;
 
-        // Schedule next
+        // Schedule next — DB와 in-memory 둘 다 업데이트
         let interval_min = match kind {
             "water" => s.self_nag.water.interval_min,
             "posture" => s.self_nag.posture.interval_min,
@@ -394,8 +403,13 @@ impl Scheduler {
             "sleep" => 24 * 60,
             _ => 60,
         };
+        let next = Local::now() + Duration::minutes(interval_min);
+        {
+            let store = self.storage.lock().await;
+            let _ = store.set_self_nag_next(kind, next.timestamp());
+        }
         let mut m = self.self_nag_next.lock().await;
-        m.insert(kind.into(), Local::now() + Duration::minutes(interval_min));
+        m.insert(kind.into(), next);
         Ok(())
     }
 }
