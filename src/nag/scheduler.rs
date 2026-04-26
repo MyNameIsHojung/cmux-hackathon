@@ -15,23 +15,15 @@ use tokio::sync::Mutex;
 use tracing::{error, info, warn};
 
 fn cleanup_stale_audio() {
-    let dir = tts::audio_dir();
-    let cutoff = std::time::SystemTime::now() - std::time::Duration::from_secs(3600);
-    if let Ok(entries) = std::fs::read_dir(&dir) {
-        for e in entries.flatten() {
-            let p = e.path();
-            if p.extension().and_then(|s| s.to_str()) != Some("mp3") {
-                continue;
-            }
-            if let Ok(meta) = e.metadata() {
-                if let Ok(modified) = meta.modified() {
-                    if modified < cutoff {
-                        let _ = std::fs::remove_file(&p);
-                    }
-                }
-            }
-        }
-    }
+    // no-op (캐시 모드라 자동 삭제하지 않음)
+}
+
+fn short_hash(s: &str) -> String {
+    use std::collections::hash_map::DefaultHasher;
+    use std::hash::{Hash, Hasher};
+    let mut h = DefaultHasher::new();
+    s.hash(&mut h);
+    format!("{:x}", h.finish())
 }
 
 fn notify(title: &str, body: &str) {
@@ -236,7 +228,7 @@ impl Scheduler {
         Ok(())
     }
 
-    /// 캐시 없이 매번 새로 생성 — 페르소나/톤 변경이 즉시 반영됨
+    /// 페르소나/톤별 캐시 — 같은 조합 재발사 시 즉시, 페르소나 변경 시 자동 재생성
     async fn pick_or_generate(
         &self,
         event: &Event,
@@ -244,11 +236,36 @@ impl Scheduler {
         overdue_min: i64,
     ) -> Result<Pick> {
         let stage_str = stage.as_str().to_string();
-        info!(
-            "잔소리 즉시 생성 중: '{}' [{}] (overdue {}분)",
-            event.title, stage_str, overdue_min
-        );
+        let s = self.settings.get();
+        let tone_hash = short_hash(&s.custom_tone);
 
+        // 캐시 조회
+        let cached = {
+            let store = self.storage.lock().await;
+            store.cached_lines(&event.id, &stage_str, &s.persona, &tone_hash)?
+        };
+        let usable: Vec<_> = cached
+            .into_iter()
+            .filter(|r| {
+                r.audio_path
+                    .as_ref()
+                    .map(|p| std::path::Path::new(p).exists())
+                    .unwrap_or(false)
+            })
+            .collect();
+        if let Some(pick) = usable.into_iter().min_by_key(|r| r.used_count) {
+            info!("캐시 히트: '{}' [{}] persona={}", event.title, stage_str, s.persona);
+            return Ok(Pick {
+                id: pick.id,
+                text: pick.text,
+                audio_path: PathBuf::from(pick.audio_path.unwrap()),
+            });
+        }
+
+        info!(
+            "잔소리 새로 생성: '{}' [{}] persona={} (overdue {}분)",
+            event.title, stage_str, s.persona, overdue_min
+        );
         let lines =
             generator::generate(&self.http, &self.cfg, event, stage, overdue_min, 1).await?;
         let text = lines
@@ -266,12 +283,22 @@ impl Scheduler {
             .take(16)
             .collect();
         let ts = chrono::Utc::now().timestamp_millis();
-        let path = tts::audio_dir().join(format!("{safe}_{stage_str}_{ts}.mp3"));
+        let path = tts::audio_dir().join(format!(
+            "{safe}_{stage_str}_{}_{ts}.mp3",
+            s.persona
+        ));
         tts::synthesize(&self.http, &self.cfg, &styled_text, &path).await?;
 
         let id = {
             let store = self.storage.lock().await;
-            store.insert_line(&event.id, &stage_str, &text, path.to_str())?
+            store.insert_line(
+                &event.id,
+                &stage_str,
+                &text,
+                path.to_str(),
+                &s.persona,
+                &tone_hash,
+            )?
         };
         Ok(Pick {
             id,

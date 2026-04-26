@@ -41,6 +41,9 @@ impl Storage {
         )?;
         // Migrate older schema: add title column if missing
         let _ = conn.execute("ALTER TABLE event_status ADD COLUMN title TEXT", []);
+        // 페르소나/톤별 캐시 키
+        let _ = conn.execute("ALTER TABLE nag_lines ADD COLUMN persona TEXT", []);
+        let _ = conn.execute("ALTER TABLE nag_lines ADD COLUMN tone_hash TEXT", []);
         // self-nag 다음 발사 시점 (ack를 위한 영속 상태)
         conn.execute_batch(
             r#"
@@ -73,11 +76,18 @@ impl Storage {
         Ok(())
     }
 
-    pub fn cached_lines(&self, event_id: &str, stage: &str) -> Result<Vec<CachedRow>> {
+    pub fn cached_lines(
+        &self,
+        event_id: &str,
+        stage: &str,
+        persona: &str,
+        tone_hash: &str,
+    ) -> Result<Vec<CachedRow>> {
         let mut stmt = self.conn.prepare(
-            "SELECT id, text, audio_path, used_count FROM nag_lines WHERE event_id=?1 AND stage=?2",
+            "SELECT id, text, audio_path, used_count FROM nag_lines \
+             WHERE event_id=?1 AND stage=?2 AND persona=?3 AND tone_hash=?4",
         )?;
-        let rows = stmt.query_map(params![event_id, stage], |r| {
+        let rows = stmt.query_map(params![event_id, stage, persona, tone_hash], |r| {
             Ok(CachedRow {
                 id: r.get(0)?,
                 text: r.get(1)?,
@@ -94,10 +104,13 @@ impl Storage {
         stage: &str,
         text: &str,
         audio_path: Option<&str>,
+        persona: &str,
+        tone_hash: &str,
     ) -> Result<i64> {
         self.conn.execute(
-            "INSERT INTO nag_lines(event_id, stage, text, audio_path) VALUES(?1,?2,?3,?4)",
-            params![event_id, stage, text, audio_path],
+            "INSERT INTO nag_lines(event_id, stage, text, audio_path, persona, tone_hash) \
+             VALUES(?1,?2,?3,?4,?5,?6)",
+            params![event_id, stage, text, audio_path, persona, tone_hash],
         )?;
         Ok(self.conn.last_insert_rowid())
     }

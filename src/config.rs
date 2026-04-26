@@ -47,20 +47,68 @@ pub fn assets_dir() -> PathBuf {
     PathBuf::from("./assets")
 }
 
+/// Parse simple KEY=VALUE lines from a .env file into a HashMap.
+/// More robust than dotenvy for paths with spaces / launchd context.
+fn parse_env_file(path: &std::path::Path) -> std::collections::HashMap<String, String> {
+    let mut map = std::collections::HashMap::new();
+    let Ok(content) = std::fs::read_to_string(path) else {
+        return map;
+    };
+    for line in content.lines() {
+        let line = line.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        if let Some((k, v)) = line.split_once('=') {
+            let k = k.trim().to_string();
+            let v = v.trim().trim_matches('"').trim_matches('\'').to_string();
+            map.insert(k, v);
+        }
+    }
+    map
+}
+
 impl Config {
     pub fn from_env() -> Result<Self> {
-        // Load .env from data dir if present
-        let env_path = data_dir().join(".env");
-        if env_path.exists() {
-            dotenvy::from_path(&env_path).ok();
+        // Try multiple .env locations, manually parse to avoid dotenvy edge cases
+        let candidates = [
+            data_dir().join(".env"),
+            dirs::home_dir()
+                .map(|h| h.join("Library/Application Support/MomNag/.env"))
+                .unwrap_or_default(),
+            std::path::PathBuf::from(".env"),
+        ];
+        let mut file_vars: std::collections::HashMap<String, String> =
+            std::collections::HashMap::new();
+        for p in &candidates {
+            if p.exists() {
+                let parsed = parse_env_file(p);
+                for (k, v) in parsed {
+                    file_vars.entry(k).or_insert(v);
+                }
+            }
         }
+
+        // env::var first, then fall back to file
+        let get = |key: &str| -> Option<String> {
+            env::var(key).ok().or_else(|| file_vars.get(key).cloned())
+        };
+
         Ok(Self {
-            api_key: env::var("GOOGLE_API_KEY").context("GOOGLE_API_KEY missing")?,
-            gemini_model: env::var("GEMINI_MODEL")
-                .unwrap_or_else(|_| "gemini-3-flash-preview".into()),
-            tts_model: env::var("TTS_MODEL")
-                .unwrap_or_else(|_| "gemini-3.1-flash-tts-preview".into()),
-            tts_voice: env::var("TTS_VOICE").unwrap_or_else(|_| "Kore".into()),
+            api_key: get("GOOGLE_API_KEY")
+                .filter(|v| !v.is_empty())
+                .context(
+                    "GOOGLE_API_KEY missing — ~/Library/Application Support/MomNag/.env 확인",
+                )?,
+            gemini_model: get("GEMINI_MODEL")
+                .filter(|v| !v.is_empty())
+                .unwrap_or_else(|| "gemini-3-flash-preview".into()),
+            tts_model: get("TTS_MODEL")
+                .filter(|v| !v.is_empty())
+                .unwrap_or_else(|| "gemini-3.1-flash-tts-preview".into()),
+            tts_voice: get("TTS_VOICE")
+                .filter(|v| !v.is_empty())
+                .unwrap_or_else(|| "Pulcherrima".into()),
         })
     }
 }
