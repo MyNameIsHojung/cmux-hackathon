@@ -57,9 +57,9 @@ impl Config {
         Ok(Self {
             api_key: env::var("GOOGLE_API_KEY").context("GOOGLE_API_KEY missing")?,
             gemini_model: env::var("GEMINI_MODEL")
-                .unwrap_or_else(|_| "gemini-2.5-flash".into()),
+                .unwrap_or_else(|_| "gemini-3-flash-preview".into()),
             tts_model: env::var("TTS_MODEL")
-                .unwrap_or_else(|_| "gemini-2.5-flash-preview-tts".into()),
+                .unwrap_or_else(|_| "gemini-3.1-flash-tts-preview".into()),
             tts_voice: env::var("TTS_VOICE").unwrap_or_else(|_| "Kore".into()),
         })
     }

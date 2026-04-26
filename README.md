@@ -4,9 +4,9 @@
 
 ## 핵심
 
-- 🍌 **Nano Banana** 로 24종 페르소나 이미지 생성
-- 🗣 **Gemini 2.5 Flash TTS** 로 한국어 음성 합성
-- 🤖 **Gemini 2.5 Flash** 로 일정 컨텍스트 기반 잔소리 텍스트 생성
+- 🍌 **Nano Banana** (`gemini-2.5-flash-image`) 로 24종 페르소나 이미지 생성
+- 🗣 **Gemini 3.1 Flash TTS** (`gemini-3.1-flash-tts-preview`) 로 한국어 음성 합성
+- 🤖 **Gemini 3 Flash** (`gemini-3-flash-preview`) 로 일정 컨텍스트 기반 잔소리 텍스트 생성
 - 📅 **macOS EventKit** 으로 캘린더 일정 읽기
 - 🦀 **Rust 데몬** + **Swift 메뉴바 UI** 분리 아키텍처
 - 🚀 **launchd LaunchAgent** 자동 시작
@@ -224,8 +224,8 @@ cmux-hackathon/
 
 ## 비용 추정 (개인 사용)
 
-- Gemini 2.5 Flash (텍스트): ~$1/월
-- Gemini 2.5 Flash TTS Preview: ~$3/월
+- Gemini 3 Flash (텍스트): ~$1/월
+- Gemini 3.1 Flash TTS Preview: ~$3/월
 - Nano Banana 이미지: 1회성 ~$0.5 (24장)
 - **총 월 ~$4** (잔소리 캐시 활용 시)
 
