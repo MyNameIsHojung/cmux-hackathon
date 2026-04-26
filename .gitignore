@@ -1,0 +1,60 @@
+# ─── Secrets ───
+.env
+.env.local
+.env.*.local
+
+# ─── Rust 빌드 산출물 ───
+/target
+**/*.rs.bk
+Cargo.lock.bak
+
+# ─── 빌드된 바이너리 / 패키지 ───
+/bin
+/dist
+*.dmg
+
+# ─── 런타임 데이터 (모두 ~/Library 로 이동했지만 혹시 남아있으면) ───
+/audio_cache
+/praise_cache
+/data
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+
+# ─── 로그 ───
+*.log
+
+# ─── macOS ───
+.DS_Store
+._*
+.Spotlight-V100
+.Trashes
+.fseventsd
+
+# ─── Xcode / Swift (혹시 모를 IDE 사용) ───
+.build/
+*.xcodeproj/
+*.xcworkspace/
+xcuserdata/
+DerivedData/
+
+# ─── Editor / IDE ───
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# ─── Claude / 에이전트 캐시 ───
+.claude/
+
+# ─── 임시 파일 ───
+/tmp/
+*.tmp
+banana_*.json
+
+# ─── 노드/파이썬 등 (혹시) ───
+node_modules/
+__pycache__/
+*.pyc

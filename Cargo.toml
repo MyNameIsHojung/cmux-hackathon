@@ -1,0 +1,25 @@
+[package]
+name = "mom-nag"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+tokio = { version = "1", features = ["full"] }
+reqwest = { version = "0.12", features = ["json", "rustls-tls"], default-features = false }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+rodio = { version = "0.19", default-features = false, features = ["mp3", "wav", "symphonia-wav"] }
+rusqlite = { version = "0.32", features = ["bundled"] }
+rand = "0.8"
+chrono = { version = "0.4", features = ["serde"] }
+dotenvy = "0.15"
+anyhow = "1"
+base64 = "0.22"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+notify-rust = "4"
+dirs = "5"
+
+[profile.release]
+opt-level = 3
+lto = true
